@@ -281,6 +281,11 @@ func (b *backend) prepare_transfer(w http.ResponseWriter, r *http.Request) {
 	sender_fp := sender_fingerprint(r)
 	approved := manifest_from_files(req.Files)
 	settings := b.state.get_settings()
+	require_code := settings.RequireCodeBeforeTransfer || req.RequireCodeBeforeTransfer
+	if require_code && !valid_confirmation_code(req.ConfirmationCode) {
+		write_error_json(w, http.StatusBadRequest, "B-P011", "a valid confirmation code is required")
+		return
+	}
 	grant_transfer := func(token string) bool {
 		downloads := default_downloads()
 		if settings.DownloadFolder != "" {
@@ -315,12 +320,12 @@ func (b *backend) prepare_transfer(w http.ResponseWriter, r *http.Request) {
 		})
 		return true
 	}
-	if !settings.AskBeforeAccepting {
+	if !require_code && !settings.AskBeforeAccepting {
 		grant_transfer(random_token(16))
 		return
 	}
 	peer := b.state.find_peer(req.PeerID)
-	if settings.AutoAcceptTrusted && peer.ID != "" && peer.Trusted && peer.CertFP != "" && peer.CertFP == sender_fingerprint(r) {
+	if !require_code && settings.AutoAcceptTrusted && peer.ID != "" && peer.Trusted && peer.CertFP != "" && peer.CertFP == sender_fingerprint(r) {
 		grant_transfer(random_token(16))
 		return
 	}
@@ -337,6 +342,10 @@ func (b *backend) prepare_transfer(w http.ResponseWriter, r *http.Request) {
 			b.state.security_warning("impersonation:"+peer.ID, "impersonation", peer.ID, peer.Name, "A device used the identity of "+peer.Name+" without its certificate. It is shown as unverified.")
 		}
 	}
+	confirmation_code := ""
+	if require_code {
+		confirmation_code = req.ConfirmationCode
+	}
 	ch := make(chan transfer_decision, 1)
 	b.state.mu.Lock()
 	if _, exists := b.state.pending_transfers[transfer_id]; exists || len(b.state.pending_transfers) >= max_pending_transfers {
@@ -349,11 +358,13 @@ func (b *backend) prepare_transfer(w http.ResponseWriter, r *http.Request) {
 	b.state.publish(event{
 		Type: "incoming-transfer-request",
 		Data: map[string]any{
-			"transferId": transfer_id,
-			"peerId":     req.PeerID,
-			"deviceName": device_name,
-			"verified":   verified,
-			"files":      req.Files,
+			"transferId":                transfer_id,
+			"peerId":                    req.PeerID,
+			"deviceName":                device_name,
+			"verified":                  verified,
+			"files":                     req.Files,
+			"requireCodeBeforeTransfer": require_code,
+			"confirmationCode":         confirmation_code,
 		},
 	})
 	select {

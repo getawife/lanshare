@@ -149,6 +149,26 @@
   border-radius: var(--ls-radius-lg);
 }
 
+.confirmationCode {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 10px;
+  border: 1px solid var(--ls-border-subtle);
+  border-radius: var(--ls-radius-lg);
+  color: var(--ls-text-secondary);
+  font-size: 11px;
+  text-align: center;
+}
+
+.confirmationCode strong {
+  color: var(--ls-text-primary);
+  font-family: var(--font-mono);
+  font-size: 24px;
+  letter-spacing: 0.18em;
+}
+
 .fileIconWrapper {
   width: 28px;
   height: 28px;

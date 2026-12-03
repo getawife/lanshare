@@ -4,6 +4,7 @@ import { Navigation, view_tab } from "./components/Navigation/Navigation.tsx";
 import { BackendStatusBanner } from "./components/BackendStatusBanner/BackendStatusBanner.tsx";
 import UpdateUI from "./components/updateUI/updateUI.tsx";
 import { IncomingTransfer } from "./components/IncomingTransfer/IncomingTransfer.tsx";
+import { TransferCodeConfirmation } from "./components/TransferCodeConfirmation/TransferCodeConfirmation.tsx";
 import { visually_hidden } from "./shared/a11y.ts";
 import { TrustVerification } from "./components/TrustVerification/Trustverification.tsx";
 import { Home } from "./pages/Home.tsx";
@@ -27,6 +28,13 @@ type app_notice = {
   created_at: number;
 };
 
+type pending_transfer_confirmation = {
+  device: device;
+  files: file_item[];
+  transfer_id: string;
+  code: string;
+};
+
 export const App: React.FC = () => {
   const [active_tab, set_active_tab] = useState<view_tab>("devices");
   const [devices_map, set_devices_map] = useState<Map<string, device>>(
@@ -48,6 +56,8 @@ export const App: React.FC = () => {
   const [announcement, set_announcement] = useState("");
   const [self_fingerprint, set_self_fingerprint] = useState("");
   const [pending_trust, set_pending_trust] = useState<device | null>(null);
+  const [pending_outgoing_confirmation, set_pending_outgoing_confirmation] =
+    useState<pending_transfer_confirmation | null>(null);
   const [transfer_history, set_transfer_history] = useState<transfer_record[]>(
     [],
   );
@@ -62,6 +72,7 @@ export const App: React.FC = () => {
     downloadFolder: "",
     askBeforeAccepting: true,
     autoAcceptTrusted: false,
+    requireCodeBeforeTransfer: false,
     currentNetwork: "Unknown",
     theme: "default_light",
   });
@@ -72,9 +83,11 @@ export const App: React.FC = () => {
   }, [devices_map]);
 
   const upsert_transfer_record = (record: transfer_record) => {
+    const history_record = { ...record };
+    delete history_record.confirmation_code;
     set_transfer_history((prev) => {
       const next = prev.filter((item) => item.id !== record.id);
-      return [record, ...next];
+      return [history_record, ...next];
     });
   };
 
@@ -228,6 +241,9 @@ export const App: React.FC = () => {
           const normalized: device = {
             ...peer,
             is_trusted: Boolean(peer.is_trusted ?? peer.trusted),
+            requireCodeBeforeTransfer: Boolean(
+              peer.settings?.requireCodeBeforeTransfer,
+            ),
           };
           current_ids.add(normalized.id);
           next_map.set(normalized.id, normalized);
@@ -340,6 +356,9 @@ export const App: React.FC = () => {
           const new_device: device = {
             ...raw,
             is_trusted: Boolean(raw.is_trusted ?? raw.trusted),
+            requireCodeBeforeTransfer: Boolean(
+              raw.settings?.requireCodeBeforeTransfer,
+            ),
           };
 
           set_devices_map((prev_map) => {
@@ -461,6 +480,10 @@ export const App: React.FC = () => {
             speed_bytes_per_sec: 0,
             state: "pending",
             timestamp: new Date(),
+            ...(payload.requireCodeBeforeTransfer &&
+            typeof payload.confirmationCode === "string"
+              ? { confirmation_code: payload.confirmationCode }
+              : {}),
           };
           upsert_transfer_record(record);
           set_pending_incoming_transfers((current) =>
@@ -506,12 +529,44 @@ export const App: React.FC = () => {
     void window.electronAPI?.saveSettings(settings);
   }, [settings, settings_loaded]);
 
+  const request_transfer_code_confirmation = (
+    device: device,
+    files: file_item[],
+    transfer_id: string,
+  ) => {
+    const random_value = new Uint32Array(1);
+    window.crypto.getRandomValues(random_value);
+    const code_value = random_value[0];
+    if (code_value === undefined) {
+      push_notice({
+        title: "Could not generate transfer code",
+        details: "Try initiating the transfer again.",
+      });
+      return;
+    }
+    set_pending_outgoing_confirmation({
+      device,
+      files,
+      transfer_id,
+      code: String(code_value % 1000000).padStart(6, "0"),
+    });
+  };
+
   const handle_initiate_transfer = async (
     device: device,
     files: file_item[],
     transfer_id = String(Date.now()),
+    confirmation_code?: string,
   ) => {
     if (!files.length) return;
+    const requires_confirmation =
+      settings.requireCodeBeforeTransfer ||
+      Boolean(device.requireCodeBeforeTransfer) ||
+      Boolean(confirmation_code);
+    if (requires_confirmation && !confirmation_code) {
+      request_transfer_code_confirmation(device, files, transfer_id);
+      return;
+    }
     const total_size = files.reduce(
       (sum: number, file: file_item) => sum + file.size,
       0,
@@ -542,6 +597,8 @@ export const App: React.FC = () => {
           body: JSON.stringify({
             transferId: transfer_id,
             peerId: device.id,
+            confirmationCode: confirmation_code,
+            requireCodeBeforeTransfer: requires_confirmation,
             files: files.map((file) => ({
               path: file.path,
               name: file.name,
@@ -554,6 +611,11 @@ export const App: React.FC = () => {
 
       if (!response?.ok) {
         const parsed = await parse_error_body(response);
+        if (parsed.code === "B-P011" && !confirmation_code) {
+          set_active_transfer(undefined);
+          request_transfer_code_confirmation(device, files, transfer_id);
+          return;
+        }
         if (parsed.code === "B-T011") {
           return;
         }
@@ -758,6 +820,23 @@ export const App: React.FC = () => {
           on_decline={() =>
             void handle_incoming_response(pending_incoming_transfer.id, false)
           }
+        />
+      )}
+      {pending_outgoing_confirmation && (
+        <TransferCodeConfirmation
+          device_name={pending_outgoing_confirmation.device.name}
+          code={pending_outgoing_confirmation.code}
+          on_cancel={() => set_pending_outgoing_confirmation(null)}
+          on_proceed={() => {
+            const pending = pending_outgoing_confirmation;
+            set_pending_outgoing_confirmation(null);
+            void handle_initiate_transfer(
+              pending.device,
+              pending.files,
+              pending.transfer_id,
+              pending.code,
+            );
+          }}
         />
       )}
       <div

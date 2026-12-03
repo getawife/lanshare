@@ -17,6 +17,7 @@ export interface device {
   ip: string;
   is_trusted?: boolean;
   certFp?: string;
+  requireCodeBeforeTransfer?: boolean;
 }
 
 export interface file_item {
@@ -56,6 +57,7 @@ export interface transfer_record {
   state: transfer_state;
   timestamp: Date;
   error_message?: string;
+  confirmation_code?: string;
 }
 
 export interface app_settings {
@@ -65,6 +67,7 @@ export interface app_settings {
   downloadFolder: string;
   askBeforeAccepting: boolean;
   autoAcceptTrusted: boolean;
+  requireCodeBeforeTransfer: boolean;
   currentNetwork: string;
   theme: app_theme;
 }

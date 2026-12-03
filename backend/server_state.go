@@ -349,8 +349,9 @@ func (s *server_state) run_discovery(ctx context.Context, conn net.PacketConn) {
 			"protocol":     1,
 			"capabilities": []string{"files", "clipboard", "web"},
 			"settings": map[string]any{
-				"askBeforeAccepting": settings.AskBeforeAccepting,
-				"autoAcceptTrusted":  settings.AutoAcceptTrusted,
+				"askBeforeAccepting":        settings.AskBeforeAccepting,
+				"autoAcceptTrusted":         settings.AutoAcceptTrusted,
+				"requireCodeBeforeTransfer": settings.RequireCodeBeforeTransfer,
 			},
 		})
 
@@ -653,10 +654,12 @@ func (s *server_state) send_files(ctx context.Context, req transfer_request) err
 	prep_url := fmt.Sprintf("https://%s:%d/api/prepare-transfer", peer.IP, target_port)
 	device_name, _ := s.get_device_settings()
 	prep_payload, err := json.Marshal(map[string]any{
-		"transferId": req.TransferID,
-		"peerId":     s.device_id,
-		"deviceName": device_name,
-		"files":      manifest_to_meta(manifest),
+		"transferId":                req.TransferID,
+		"peerId":                    s.device_id,
+		"deviceName":                device_name,
+		"confirmationCode":          req.ConfirmationCode,
+		"requireCodeBeforeTransfer": req.RequireCodeBeforeTransfer,
+		"files":                     manifest_to_meta(manifest),
 	})
 	if err != nil {
 		return fmt.Errorf("failed to encode prepare transfer payload: %w", err)

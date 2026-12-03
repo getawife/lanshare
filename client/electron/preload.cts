@@ -7,6 +7,7 @@ type app_settings = {
   downloadFolder: string;
   askBeforeAccepting: boolean;
   autoAcceptTrusted: boolean;
+  requireCodeBeforeTransfer: boolean;
   currentNetwork: string;
   theme:
     | "default_light"

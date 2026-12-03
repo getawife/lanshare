@@ -25,6 +25,7 @@ export const IncomingTransfer: React.FC<incoming_transfer_props> = ({
   const file_name = transfer.files[0]?.name || "Unknown File";
   const file_count = transfer.files.length;
   const additional_files_count = file_count - 1;
+  const confirmation_code = transfer.confirmation_code;
 
   return (
     <div
@@ -66,6 +67,14 @@ export const IncomingTransfer: React.FC<incoming_transfer_props> = ({
           </div>
         </div>
 
+        {confirmation_code && (
+          <div className={styles.confirmationCode}>
+            <span>Transfer code</span>
+            <strong>{confirmation_code}</strong>
+            <span>Confirm the code with the sender before proceeding.</span>
+          </div>
+        )}
+
         <div className={styles.actions}>
           <button
             type="button"
@@ -80,9 +89,9 @@ export const IncomingTransfer: React.FC<incoming_transfer_props> = ({
             type="button"
             className={styles.acceptBtn}
             onClick={on_accept}
-            aria-label={`Accept transfer from ${transfer.device_name}`}
+            aria-label={`${confirmation_code ? "Proceed with" : "Accept"} transfer from ${transfer.device_name}`}
           >
-            Accept
+            {confirmation_code ? "Proceed" : "Accept"}
           </button>
         </div>
       </div>

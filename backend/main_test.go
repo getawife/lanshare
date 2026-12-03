@@ -197,6 +197,83 @@ func TestPrepareTransferAutoAccept(t *testing.T) {
 	}
 }
 
+func TestPrepareTransferRequiresCodeAndReceiverProceed(t *testing.T) {
+	state, backend := test_state(t)
+	state.update_settings(backend_settings{
+		AskBeforeAccepting:        false,
+		RequireCodeBeforeTransfer: true,
+		DownloadFolder:            t.TempDir(),
+	})
+	state.admin_token = "test-admin-token"
+	events := state.subscribe()
+	defer state.unsubscribe(events)
+
+	body := `{"transferId":"tx-code","peerId":"peer-code","deviceName":"Test Sender","confirmationCode":"042815","files":[{"relativePath":"test.txt","size":100,"checksum":"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"}]}`
+	result := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		rec := httptest.NewRecorder()
+		backend.prepare_transfer(rec, httptest.NewRequest(http.MethodPost, "/api/prepare-transfer", strings.NewReader(body)))
+		result <- rec
+	}()
+
+	select {
+	case evt := <-events:
+		if evt.Type != "incoming-transfer-request" {
+			t.Fatalf("expected incoming transfer event, got %q", evt.Type)
+		}
+		data, ok := evt.Data.(map[string]any)
+		if !ok || data["confirmationCode"] != "042815" || data["requireCodeBeforeTransfer"] != true {
+			t.Fatalf("confirmation details missing from request event: %#v", evt.Data)
+		}
+	case <-time.After(time.Second):
+		select {
+		case rec := <-result:
+			t.Fatalf("transfer preparation failed before publishing request: %d %s", rec.Code, rec.Body.String())
+		default:
+			t.Fatal("no incoming transfer request was published")
+		}
+	}
+
+	select {
+	case <-result:
+		t.Fatal("transfer was accepted without receiver confirmation")
+	default:
+	}
+
+	respond_req := httptest.NewRequest(http.MethodPost, "/api/respond-transfer", strings.NewReader(`{"transferId":"tx-code","accept":true}`))
+	respond_req.Header.Set("X-Lanshare-Token", state.admin_token)
+	respond_rec := httptest.NewRecorder()
+	backend.respond_transfer(respond_rec, respond_req)
+	if respond_rec.Code != http.StatusOK {
+		t.Fatalf("receiver proceed failed: %d %s", respond_rec.Code, respond_rec.Body.String())
+	}
+
+	select {
+	case rec := <-result:
+		if rec.Code != http.StatusOK {
+			t.Fatalf("prepared transfer failed after both confirmations: %d %s", rec.Code, rec.Body.String())
+		}
+	case <-time.After(time.Second):
+		t.Fatal("transfer did not finish after receiver confirmation")
+	}
+}
+
+func TestValidConfirmationCode(t *testing.T) {
+	for _, test := range []struct {
+		code string
+		want bool
+	}{
+		{code: "042815", want: true},
+		{code: "12345", want: false},
+		{code: "1234567", want: false},
+		{code: "12a456", want: false},
+	} {
+		if got := valid_confirmation_code(test.code); got != test.want {
+			t.Errorf("valid_confirmation_code(%q) = %v, want %v", test.code, got, test.want)
+		}
+	}
+}
+
 func TestReceiveTokenValidation(t *testing.T) {
 	_, backend := test_state(t)
 

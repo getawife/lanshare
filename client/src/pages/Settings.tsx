@@ -135,6 +135,21 @@ export const SettingsPage: React.FC<settings_props> = ({
               }
             />
           </div>
+          <div className={styles.checkboxRow}>
+            <label htmlFor="requireTransferCode">
+              Require a code before a transfer
+            </label>
+            <input
+              type="checkbox"
+              id="requireTransferCode"
+              checked={settings.requireCodeBeforeTransfer}
+              onChange={(e) =>
+                on_update_settings({
+                  requireCodeBeforeTransfer: e.target.checked,
+                })
+              }
+            />
+          </div>
         </div>
       </div>
 

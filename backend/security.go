@@ -143,6 +143,18 @@ func manifest_from_files(files []file_item) []approved_file {
 	return out
 }
 
+func valid_confirmation_code(code string) bool {
+	if len(code) != 6 {
+		return false
+	}
+	for _, digit := range code {
+		if digit < '0' || digit > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 func manifest_matches(approved []approved_file, got []approved_file) bool {
 	if len(approved) != len(got) {
 		return false

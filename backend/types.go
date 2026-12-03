@@ -3,10 +3,11 @@ package main
 import "time"
 
 type backend_settings struct {
-	DeviceName         string `json:"deviceName,omitempty"`
-	AskBeforeAccepting bool   `json:"askBeforeAccepting"`
-	AutoAcceptTrusted  bool   `json:"autoAcceptTrusted"`
-	DownloadFolder     string `json:"downloadFolder"`
+	DeviceName                string `json:"deviceName,omitempty"`
+	AskBeforeAccepting        bool   `json:"askBeforeAccepting"`
+	AutoAcceptTrusted         bool   `json:"autoAcceptTrusted"`
+	RequireCodeBeforeTransfer bool   `json:"requireCodeBeforeTransfer"`
+	DownloadFolder            string `json:"downloadFolder"`
 }
 
 type device struct {
@@ -41,10 +42,12 @@ type file_item struct {
 }
 
 type transfer_request struct {
-	TransferID string      `json:"transferId,omitempty"`
-	PeerID     string      `json:"peerId"`
-	DeviceName string      `json:"deviceName,omitempty"`
-	Files      []file_item `json:"files"`
+	TransferID                string      `json:"transferId,omitempty"`
+	PeerID                    string      `json:"peerId"`
+	DeviceName                string      `json:"deviceName,omitempty"`
+	ConfirmationCode          string      `json:"confirmationCode,omitempty"`
+	RequireCodeBeforeTransfer bool        `json:"requireCodeBeforeTransfer"`
+	Files                     []file_item `json:"files"`
 }
 
 type share_request struct {

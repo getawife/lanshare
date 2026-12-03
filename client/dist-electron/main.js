@@ -178,6 +178,7 @@ function sanitize_settings(input, base) {
     flag("showNotifications");
     flag("askBeforeAccepting");
     flag("autoAcceptTrusted");
+    flag("requireCodeBeforeTransfer");
     if (typeof raw.downloadFolder === "string") {
         const folder = raw.downloadFolder.trim();
         if (folder === "" || path.isAbsolute(folder))
@@ -463,6 +464,7 @@ async function push_settings_to_backend() {
             deviceName: s.deviceName ?? "Lanshare Desktop",
             askBeforeAccepting: s.askBeforeAccepting ?? true,
             autoAcceptTrusted: s.autoAcceptTrusted ?? false,
+            requireCodeBeforeTransfer: s.requireCodeBeforeTransfer ?? false,
             downloadFolder: s.downloadFolder ?? "",
         };
         const headers = {
@@ -675,6 +677,7 @@ secure_handle("settings:get", async () => {
         downloadFolder: "",
         askBeforeAccepting: true,
         autoAcceptTrusted: false,
+        requireCodeBeforeTransfer: false,
         currentNetwork: "Unknown",
         theme: "default_light",
     });
